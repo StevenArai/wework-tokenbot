@@ -8,7 +8,36 @@ dotenv.config();
 
 // 从 config.env 读取数据库配置
 function loadEnvConfig() {
-  const envContent = readFileSync("/home/steven/Downloads/tokenbot/config.env", "utf-8");
+  // 尝试多个可能的位置
+  const possiblePaths = [
+    "./config.env",
+    "../tokenbot/config.env",
+    "/home/steven/Downloads/tokenbot/config.env"
+  ];
+
+  let envContent: string;
+  for (const path of possiblePaths) {
+    try {
+      envContent = readFileSync(path, "utf-8");
+      console.log(`已加载配置文件：${path}`);
+      break;
+    } catch {
+      continue;
+    }
+  }
+
+  if (!envContent) {
+    // 从环境变量读取
+    const config: Record<string, string> = {
+      PG_HOST: process.env.PG_HOST || "localhost",
+      PG_PORT: process.env.PG_PORT || "5432",
+      PG_USER: process.env.PG_USER || "root",
+      PG_PASSWORD: process.env.PG_PASSWORD || "",
+      PG_DATABASE: process.env.PG_DATABASE || "new-api",
+    };
+    return config;
+  }
+
   const config: Record<string, string> = {};
   for (const line of envContent.split("\n")) {
     const match = line.match(/^([^#=]+)=(.*)$/);

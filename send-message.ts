@@ -56,36 +56,38 @@ async function uploadMedia(
 }
 
 /**
- * 发送群消息（图文消息）
+ * 发送企业应用消息（图文消息）
  * @param accessToken - 调用接口凭证
- * @param chatId - 群聊 id
+ * @param agentId - 企业应用的 id
+ * @param toUser - 成员 ID 列表
  * @param thumbMediaId - 图文消息缩略图的 media_id
  */
 async function sendMpNewsMessage(
   accessToken: string,
-  chatId: string,
+  agentId: number,
+  toUser: string,
   thumbMediaId: string
 ) {
   const res = await fetch(
-    `https://qyapi.weixin.qq.com/cgi-bin/appchat/send?access_token=${accessToken}`,
+    `https://qyapi.weixin.qq.com/cgi-bin/message/send?access_token=${accessToken}`,
     {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        chatid: chatId,
+        touser: toUser,
         msgtype: "mpnews",
+        agentid: agentId,
         mpnews: {
           articles: [
             {
-              title: "地球一小时",
+              title: "Title",
               thumb_media_id: thumbMediaId,
               author: "Author",
               content_source_url: "https://work.weixin.qq.com",
-              content:
-                "3 月 24 日 20:30-21:30 <br>办公区将关闭照明一小时，请各部门同事相互转告",
-              digest: "3 月 24 日 20:30-21:30 <br>办公区将关闭照明一小时",
+              content: "Content",
+              digest: "Digest description",
             },
           ],
         },
@@ -108,8 +110,9 @@ async function sendMpNewsMessage(
 async function main() {
   const corpid = process.env.WEWORK_CORPID;
   const corpsecret = process.env.WEWORK_CORPSECRET;
-  const chatId = process.env.WEWORK_CHAT_ID || "CHATID";
-  const imagePath = process.env.IMAGE_PATH || "image.jpg";
+  const agentId = parseInt(process.env.WEWORK_AGENTID || "1000011");
+  const toUser = process.env.WEWORK_CHAT_ID || "ChaoXingXueXiTong";
+  const imagePath = process.env.IMAGE_PATH || "cover.png";
 
   if (!corpid || !corpsecret) {
     throw new Error("请设置环境变量 WEWORK_CORPID 和 WEWORK_CORPSECRET");
@@ -126,8 +129,8 @@ async function main() {
   console.log(`图片上传成功，media_id: ${thumbMediaId}`);
 
   // 3. 发送图文消息
-  console.log(`正在发送消息到群聊：${chatId}`);
-  await sendMpNewsMessage(accessToken, chatId, thumbMediaId);
+  console.log(`正在发送消息到：${toUser}`);
+  await sendMpNewsMessage(accessToken, agentId, toUser, thumbMediaId);
   console.log("消息发送成功");
 }
 

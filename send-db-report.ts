@@ -1,9 +1,14 @@
 import postgres from "postgres";
 import { createCanvas } from "@napi-rs/canvas";
+import { readFileSync, writeFileSync } from "node:fs";
+import * as dotenv from "dotenv";
+
+// 加载 .env 文件
+dotenv.config();
 
 // 从 config.env 读取数据库配置
-async function loadEnvConfig() {
-  const envContent = await Bun.file("/home/steven/Downloads/tokenbot/config.env").text();
+function loadEnvConfig() {
+  const envContent = readFileSync("/home/steven/Downloads/tokenbot/config.env", "utf-8");
   const config: Record<string, string> = {};
   for (const line of envContent.split("\n")) {
     const match = line.match(/^([^#=]+)=(.*)$/);
@@ -37,12 +42,14 @@ async function getAccessToken(corpid: string, corpsecret: string) {
 
 /**
  * 上传图文消息内的图片（获取永久 URL）
- * 接口：https://developer.work.weixin.qq.com/document/path/90256
  */
 async function uploadImageForUrl(accessToken: string, filePath: string) {
-  const file = Bun.file(filePath);
+  const fileContent = readFileSync(filePath);
+  const fileName = filePath.split("/").pop() || "image.png";
+
   const formData = new FormData();
-  formData.append("media", file, filePath.split("/").pop() || "image");
+  const blob = new Blob([fileContent], { type: "image/png" });
+  formData.append("media", blob, fileName);
 
   const res = await fetch(
     `https://qyapi.weixin.qq.com/cgi-bin/media/uploadimg?access_token=${accessToken}`,
@@ -59,7 +66,7 @@ async function uploadImageForUrl(accessToken: string, filePath: string) {
     throw new Error(`上传图片失败：${data.errmsg}`);
   }
 
-  return data.url; // 返回永久可用的图片 URL
+  return data.url;
 }
 
 /**
@@ -70,9 +77,12 @@ async function uploadMedia(
   filePath: string,
   type: "image" | "voice" | "video" | "file"
 ) {
-  const file = Bun.file(filePath);
+  const fileContent = readFileSync(filePath);
+  const fileName = filePath.split("/").pop() || "image.png";
+
   const formData = new FormData();
-  formData.append("media", file, filePath.split("/").pop() || "image");
+  const blob = new Blob([fileContent], { type: "image/png" });
+  formData.append("media", blob, fileName);
 
   const res = await fetch(
     `https://qyapi.weixin.qq.com/cgi-bin/media/upload?access_token=${accessToken}&type=${type}`,
@@ -180,7 +190,7 @@ async function generateBarChart(rows: any[], outputPath: string) {
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, 800, 450);
 
-  // 标题 - 使用中文字体
+  // 标题
   ctx.fillStyle = "#333333";
   ctx.font = "bold 22px 'Noto Sans CJK SC', 'WenQuanYi Micro Hei', sans-serif";
   ctx.textAlign = "center";
@@ -198,7 +208,6 @@ async function generateBarChart(rows: any[], outputPath: string) {
   const endX = 780;
   const chartWidth = endX - startX;
 
-  // 根据数据条数动态计算柱宽和间距
   const numBars = data.length;
   const totalBarWidth = chartWidth / numBars;
   const barWidth = Math.min(70, totalBarWidth * 0.7);
@@ -208,29 +217,24 @@ async function generateBarChart(rows: any[], outputPath: string) {
     "#fc8452", "#9a60b4", "#ea7ccc", "#4db3ff",
   ];
 
-  // 绘制柱状图
   data.forEach((d, i) => {
     const x = startX + i * totalBarWidth + (totalBarWidth - barWidth) / 2;
     const barHeight = (d.quota / maxValue) * chartHeight;
     const y = chartTop + chartHeight - barHeight;
 
-    // 柱子
     ctx.fillStyle = colors[i % colors.length];
     ctx.fillRect(x, y, barWidth, barHeight);
 
-    // 数值 - 更大字体
     ctx.fillStyle = "#333333";
     ctx.font = "bold 16px 'Noto Sans CJK SC', sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(d.quota.toLocaleString(), x + barWidth / 2, y - 8);
 
-    // 标签 - 水平显示，更大字体
     ctx.font = "bold 16px 'Noto Sans CJK SC', sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(d.name, x + barWidth / 2, chartTop + chartHeight + 30);
   });
 
-  // Y 轴
   ctx.strokeStyle = "#cccccc";
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -239,7 +243,6 @@ async function generateBarChart(rows: any[], outputPath: string) {
   ctx.lineTo(endX, chartTop + chartHeight);
   ctx.stroke();
 
-  // Y 轴刻度 - 更大字体
   ctx.fillStyle = "#666666";
   ctx.font = "12px 'Noto Sans CJK SC', sans-serif";
   ctx.textAlign = "right";
@@ -249,9 +252,8 @@ async function generateBarChart(rows: any[], outputPath: string) {
     ctx.fillText(value.toLocaleString(), startX - 15, y + 4);
   }
 
-  // 保存
   const buffer = canvas.toBuffer("image/png");
-  await Bun.write(outputPath, buffer);
+  writeFileSync(outputPath, buffer);
   console.log(`柱状图已保存到：${outputPath}`);
 }
 
@@ -262,11 +264,9 @@ async function generatePieChart(rows: any[], outputPath: string) {
   const canvas = createCanvas(800, 450);
   const ctx = canvas.getContext("2d");
 
-  // 背景
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, 800, 450);
 
-  // 标题 - 使用中文字体
   ctx.fillStyle = "#333333";
   ctx.font = "bold 22px 'Noto Sans CJK SC', 'WenQuanYi Micro Hei', sans-serif";
   ctx.textAlign = "center";
@@ -284,25 +284,21 @@ async function generatePieChart(rows: any[], outputPath: string) {
     "#fc8452", "#9a60b4", "#ea7ccc", "#4db3ff",
   ];
 
-  // 自适应布局：根据数据条数调整饼图和图例位置
   const numItems = data.length;
   const legendWidth = 200;
-  const pieCenterX = 800 / 2 - legendWidth / 2 - 80; // 饼图居中偏左
+  const pieCenterX = 800 / 2 - legendWidth / 2 - 80;
   const pieCenterY = 450 / 2 + 10;
 
-  // 根据数据量动态调整半径
   const maxRadius = Math.min(180, (450 - 100) / 2 - 20);
   const outerRadius = Math.max(100, maxRadius);
   const innerRadius = outerRadius * 0.55;
 
   let startAngle = -Math.PI / 2;
 
-  // 绘制饼图
   data.forEach((d, i) => {
     const sliceAngle = (d.quota / totalQuota) * 2 * Math.PI;
     const endAngle = startAngle + sliceAngle;
 
-    // 绘制扇形
     ctx.beginPath();
     ctx.arc(pieCenterX, pieCenterY, outerRadius, startAngle, endAngle);
     ctx.arc(pieCenterX, pieCenterY, innerRadius, endAngle, startAngle, true);
@@ -314,21 +310,18 @@ async function generatePieChart(rows: any[], outputPath: string) {
     startAngle = endAngle;
   });
 
-  // 图例 - 右侧垂直居中对齐
   const legendX = pieCenterX + outerRadius + 60;
-  const legendItemHeight = 32; // 更大的间距
+  const legendItemHeight = 32;
   const totalLegendHeight = numItems * legendItemHeight;
-  let legendY = (450 - totalLegendHeight) / 2 + 20; // 垂直居中
+  let legendY = (450 - totalLegendHeight) / 2 + 20;
 
   data.forEach((d, i) => {
     const percent = ((d.quota / totalQuota) * 100).toFixed(1);
     const displayName = d.name;
 
-    // 颜色块（更大）
     ctx.fillStyle = colors[i % colors.length];
     ctx.fillRect(legendX, legendY - 16, 20, 20);
 
-    // 文字（更大字体）
     ctx.fillStyle = "#333333";
     ctx.font = "15px 'Noto Sans CJK SC', 'WenQuanYi Micro Hei', sans-serif";
     ctx.textAlign = "left";
@@ -337,14 +330,13 @@ async function generatePieChart(rows: any[], outputPath: string) {
     legendY += legendItemHeight;
   });
 
-  // 保存
   const buffer = canvas.toBuffer("image/png");
-  await Bun.write(outputPath, buffer);
+  writeFileSync(outputPath, buffer);
   console.log(`饼环图已保存到：${outputPath}`);
 }
 
 /**
- * 格式化用量数据为 HTML - 使用永久 URL 引用图片
+ * 格式化用量数据为 HTML
  */
 function formatUsageData(rows: any[], barChartUrl: string, pieChartUrl: string) {
   if (rows.length === 0) {
@@ -356,15 +348,9 @@ function formatUsageData(rows: any[], barChartUrl: string, pieChartUrl: string) 
 
   let content = "";
 
-  // 柱状图
-  // content += `<p><strong>用户 Quota 消耗对比</strong></p>`;
   content += `<img src="${barChartUrl}" style="max-width: 100%; height: auto;" />`;
-
-  // 饼环图
-  // content += `<p><strong>Quota 消耗占比</strong></p>`;
   content += `<img src="${pieChartUrl}" style="max-width: 100%; height: auto;" />`;
 
-  // 表格
   content += "<h4>详细数据</h4>";
   content += "<table border='1' cellpadding='5' style='border-collapse:collapse;width:100%;text-align:center;'>";
   content += "<tr style='background:#f5f5f5;'><th>用户名</th><th>请求次数</th><th>输入 Tokens</th><th>输出 Tokens</th><th>消耗 Quota</th></tr>";
@@ -391,7 +377,7 @@ function formatUsageData(rows: any[], barChartUrl: string, pieChartUrl: string) 
 
 // 主流程
 async function main() {
-  const config = await loadEnvConfig();
+  const config = loadEnvConfig();
   const agentId = parseInt(process.env.WEWORK_AGENTID || "1000011");
   const toUser = process.env.WEWORK_CHAT_ID || "ChaoXingXueXiTong";
   const coverImagePath = process.env.IMAGE_PATH || "cover.png";
@@ -403,7 +389,6 @@ async function main() {
     throw new Error("请设置环境变量 WEWORK_CORPID 和 WEWORK_CORPSECRET");
   }
 
-  // 1. 连接数据库获取数据
   console.log("正在连接数据库获取用量数据...");
   const sql = postgres({
     host: config.PG_HOST,
@@ -418,11 +403,6 @@ async function main() {
 
   console.log(`获取到 ${rows.length} 条记录`);
 
-  if (rows.length === 0) {
-    console.log("无数据，发送空报告");
-  }
-
-  // 2. 生成图表
   console.log("正在生成图表...");
   const barChartPath = "/tmp/bar_chart.png";
   const pieChartPath = "/tmp/pie_chart.png";
@@ -431,7 +411,6 @@ async function main() {
     await generateBarChart(rows, barChartPath);
     await generatePieChart(rows, pieChartPath);
   } else {
-    // 创建空图表
     const canvas = createCanvas(400, 200);
     const ctx = canvas.getContext("2d");
     ctx.fillStyle = "#ffffff";
@@ -441,16 +420,14 @@ async function main() {
     ctx.textAlign = "center";
     ctx.fillText("无数据", 200, 100);
     const buffer = canvas.toBuffer("image/png");
-    await Bun.write(barChartPath, buffer);
-    await Bun.write(pieChartPath, buffer);
+    writeFileSync(barChartPath, buffer);
+    writeFileSync(pieChartPath, buffer);
   }
 
-  // 3. 获取 access_token
   console.log("正在获取 access_token...");
   const accessToken = await getAccessToken(corpid, corpsecret);
   console.log(`access_token 获取成功，有效期 2 小时`);
 
-  // 4. 上传图表图片获取永久 URL（使用 uploadimg 接口）
   console.log("正在上传柱状图获取 URL...");
   const barChartUrl = await uploadImageForUrl(accessToken, barChartPath);
   console.log(`柱状图 URL: ${barChartUrl}`);
@@ -459,12 +436,10 @@ async function main() {
   const pieChartUrl = await uploadImageForUrl(accessToken, pieChartPath);
   console.log(`饼环图 URL: ${pieChartUrl}`);
 
-  // 5. 上传封面图（使用临时素材 media_id）
   console.log(`正在上传封面图：${coverImagePath}`);
   const thumbMediaId = await uploadMedia(accessToken, coverImagePath, "image");
   console.log(`封面图上传成功，media_id: ${thumbMediaId}`);
 
-  // 6. 构建 HTML 内容（使用永久 URL）
   const yesterday = new Date();
   yesterday.setDate(yesterday.getDate() - 1);
   const dateStr = yesterday.toISOString().split("T")[0];
@@ -472,7 +447,6 @@ async function main() {
 
   const { content, digest } = formatUsageData(rows, barChartUrl, pieChartUrl);
 
-  // 7. 发送图文消息
   console.log(`正在发送消息到：${toUser}`);
   await sendMpNewsMessage(
     accessToken,
